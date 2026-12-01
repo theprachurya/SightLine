@@ -22,7 +22,10 @@ export default function RiskPanel({ s }: { s: AnalysisState | null }) {
     <section className="space-y-3 rounded-lg border border-line bg-panel p-4">
       <h2 className="font-semibold">Road safety risk</h2>
       <div className={`rounded-md border p-4 ${levelBg[lvl]}`}>
-        <div className="text-xs text-slate-400">Overall risk</div>
+        <div className="flex items-center justify-between text-xs text-slate-400">
+          <span>Overall risk</span>
+          <span>Driver Safety Score: <strong className="tabular-nums text-white">{s?.summary.safety_score ?? 100}</strong>/100</span>
+        </div>
         <div className="flex items-baseline gap-2"><span className={`text-4xl font-semibold tabular-nums ${levelText[lvl]}`}>{s?.overall.score ?? 0}</span>
           <span className="text-sm text-slate-300">/100 · {lvl}</span></div>
         <div className="mt-1 text-xs text-slate-400">{s?.alert_count ?? 0} alerts this session · {s?.fps ?? 0} fps · depth: {s?.depth_backend ?? "–"}</div>

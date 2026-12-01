@@ -66,3 +66,20 @@ def session_dict(s: AnalysisSession) -> dict:
     return {"id": s.id, "source": s.source, "filename": s.filename, "status": s.status,
             "started_at": s.started_at.isoformat(), "ended_at": s.ended_at.isoformat() if s.ended_at else None,
             "frames_processed": s.frames_processed}
+
+
+def delete_session(session_id: int) -> tuple[bool, str | None, str | None]:
+    """Delete a session and its related child rows atomically. Returns (deleted, status, filename)."""
+    with SessionLocal() as db:
+        s = db.get(AnalysisSession, session_id)
+        if not s:
+            return False, None, None
+        if s.status == "running":
+            return False, "running", s.filename
+        filename = s.filename
+        db.query(DetectionEvent).filter(DetectionEvent.session_id == session_id).delete(synchronize_session=False)
+        db.query(Alert).filter(Alert.session_id == session_id).delete(synchronize_session=False)
+        db.query(TrackedObject).filter(TrackedObject.session_id == session_id).delete(synchronize_session=False)
+        db.delete(s)
+        db.commit()
+        return True, "deleted", filename

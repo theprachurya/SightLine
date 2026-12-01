@@ -13,13 +13,14 @@ def _table(rows, widths=None):
 
 def build_pdf(path, session: dict, summary: dict, alerts: list[dict]):
     ss = getSampleStyleSheet()
-    doc = SimpleDocTemplate(str(path), pagesize=A4, title="Road safety analysis report")
-    el = [Paragraph("Smart Road Safety Analysis Report", ss["Title"]),
+    doc = SimpleDocTemplate(str(path), pagesize=A4, title="SightLine ADAS safety analysis report")
+    el = [Paragraph("SightLine — ADAS &amp; Blind-Spot Safety Report", ss["Title"]),
           Paragraph("Driver-assistance simulation using computer vision. Distances and times are approximate "
                     "and this is not a certified automotive safety system.", ss["Italic"]), Spacer(1, 10)]
     g = summary.get
     el += [_table([["Item", "Value"],
                    ["Video / source", session.get("filename") or session["source"]],
+                   ["Driver safety score", f"{g('safety_score', 100)} / 100"],
                    ["Analysis duration", f"{g('duration_s', 0)} s (video time {g('video_seconds', 0)} s)"],
                    ["Frames analyzed", g("frames_analyzed", 0)],
                    ["Unique objects detected", g("unique_objects", 0)],

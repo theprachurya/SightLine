@@ -1,13 +1,18 @@
 import { useRef } from "react";
-import { Camera, Loader2, Pause, Play, RotateCcw, Square, Upload } from "lucide-react";
+import { Camera, Loader2, Pause, Play, RotateCcw, Sparkles, Square, Upload } from "lucide-react";
 import type { useAnalysis } from "../hooks/useAnalysis";
-import type { RuntimeSettings } from "../types";
+import type { DemoScenario, RuntimeSettings } from "../types";
 import { levelBg, levelText } from "../utils/risk";
 
 type A = ReturnType<typeof useAnalysis>;
 const btn = "flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm hover:border-accent disabled:opacity-40 disabled:hover:border-line";
 const VIEWS: { id: RuntimeSettings["view"]; label: string }[] = [
   { id: "detection", label: "Detection" }, { id: "flow", label: "Optical flow" }, { id: "depth", label: "Depth map" },
+];
+const DEMOS: { id: DemoScenario; label: string }[] = [
+  { id: "highway_cut_in", label: "Highway Cut-In" },
+  { id: "crosswalk_pedestrian", label: "Crosswalk Ped" },
+  { id: "blind_spot_merge", label: "Blind-Spot Merge" },
 ];
 
 export default function VideoPanel({ a, view, setView }: { a: A; view: RuntimeSettings["view"]; setView: (v: RuntimeSettings["view"]) => void }) {
@@ -43,6 +48,19 @@ export default function VideoPanel({ a, view, setView }: { a: A; view: RuntimeSe
         <button className={btn} disabled={a.busy || st !== "paused"} onClick={a.resume}><Play size={16} />Resume</button>
         <button className={btn} disabled={a.busy || !active} onClick={a.stop}><Square size={16} />Stop</button>
         <button className={btn} disabled={a.busy || st === "loading_model"} onClick={a.restart}><RotateCcw size={16} />Restart analysis</button>
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-xs">
+        <span className="flex items-center gap-1 font-medium text-slate-400"><Sparkles size={13} className="text-accent" />Synthetic Scenarios:</span>
+        {DEMOS.map((d) => (
+          <button
+            key={d.id}
+            className="rounded border border-line bg-bg px-2.5 py-1 text-xs text-slate-200 hover:border-accent disabled:opacity-40"
+            disabled={a.busy || active}
+            onClick={() => a.startDemo(d.id)}
+          >
+            {d.label}
+          </button>
+        ))}
       </div>
       {(a.error || a.state?.error) && <p className="mt-3 rounded-md border border-risk-high/50 bg-risk-high/10 p-3 text-sm">{a.error ?? a.state?.error}</p>}
     </section>

@@ -1,4 +1,4 @@
-# Smart Road Safety & Blind Spot Detection (Computer Vision)
+# SightLine — AI ADAS & Blind-Spot Telemetry (Computer Vision)
 
 A driver-assistance **simulation** built for learning. It is not a certified safety system, and a single
 front-facing camera cannot detect real physical blind spots: the left/right zones are a camera-image simulation.
@@ -7,17 +7,17 @@ For coding-agent setup and repository conventions, see [AGENTS.md](AGENTS.md).
 
 ## Architecture and data flow
 ```
-Webcam / uploaded video
+Webcam / uploaded video / synthetic ADAS scenario
    -> FastAPI runner thread (resize, frame skip)
-   -> YOLOv8 detection            cv/detector.py
-   -> ByteTrack IDs + history     cv/tracker.py      (IDs survive short detection loss)
+   -> YOLOv8 detection            cv/detector.py  (or deterministic demo scenario feed)
+   -> ByteTrack IDs + history     cv/tracker.py   (IDs survive short detection loss)
    -> Lucas-Kanade flow per object + Farneback dense view   cv/optical_flow.py
    -> Relative depth: MiDaS-small + ground-plane perspective  cv/depth_estimation.py
-   -> Rule-based risk 0-100 + time-to-collision   cv/collision_risk.py
+   -> Rule-based risk 0-100 + time-to-collision + Driver Safety Score   cv/collision_risk.py
    -> Left/right zone simulation  cv/blind_spot.py
    -> Alerts with per-object cooldown  services/alerts.py
    -> SQLite (sessions, tracks, detections, alerts, summary)  +  WebSocket /ws/state  +  MJPEG /api/stream
-   -> React dashboard (video, risk, motion table, alerts, analytics, history, PDF report)
+   -> React dashboard (video, 2D spatial radar, risk/safety score, motion table, alerts, analytics, history, PDF/CSV report)
 ```
 Video frames go over MJPEG (`/api/stream`), live data over a WebSocket (`/ws/state`), and controls over REST.
 
@@ -88,9 +88,9 @@ Use a short forward-facing dashcam clip (MP4). Video files are not included in t
 Alert thresholds, cooldown, zone width and the video view (detection / optical flow / depth) change live in the UI.
 
 ## API summary
-`POST /api/videos` · `POST /api/analysis/start|stop|pause|resume` · `GET /api/analysis/state` · `GET /api/stream` ·
-`WS /ws/state` · `GET /api/alerts` · `GET /api/detections?session_id=<id>&limit=100&offset=0` · `PATCH /api/alerts/{id}/ack` · `GET /api/analytics` · `GET /api/sessions` ·
-`GET /api/sessions/{id}/report.pdf|report.json` · `GET|PUT /api/settings`. Interactive docs at http://localhost:8000/docs.
+`POST /api/videos` · `POST /api/analysis/start|demo|stop|pause|resume` · `GET /api/analysis/demos|state` · `GET /api/stream` ·
+`WS /ws/state` · `GET /api/alerts` · `GET /api/detections?session_id=<id>&limit=100&offset=0` · `PATCH /api/alerts/{id}/ack` · `GET /api/analytics` · `GET /api/sessions` · `DELETE /api/sessions/{id}` ·
+`GET /api/sessions/{id}/report.pdf|report.json|export.csv` · `GET|PUT /api/settings`. Interactive docs at http://localhost:8000/docs.
 
 ## Docker
 `docker compose up --build` (uploaded videos only; webcam is easier natively).

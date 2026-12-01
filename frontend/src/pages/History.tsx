@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
-import { getSessionAlerts, getSessionDetections, getSessions, reportUrl } from "../services/api";
+import { Download, Trash2 } from "lucide-react";
+import { csvReportUrl, deleteSession, getSessionAlerts, getSessionDetections, getSessions, reportUrl } from "../services/api";
 import type { Alert, DetectionEvent, SessionRow } from "../types";
 import { fmtTime, levelText } from "../utils/risk";
+
+function parseUtcDate(iso: string): Date {
+  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`;
+  return new Date(normalized);
+}
 
 export default function History() {
   const [rows, setRows] = useState<SessionRow[] | null>(null);
@@ -22,12 +27,21 @@ export default function History() {
           <tbody className="tabular-nums">
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-line">
-                <td className="py-1.5 pr-4">{r.id}</td><td className="pr-4">{r.filename ?? r.source}</td><td className="pr-4">{new Date(r.started_at + "Z").toLocaleString()}</td>
+                <td className="py-1.5 pr-4">{r.id}</td><td className="pr-4">{r.filename ?? r.source}</td><td className="pr-4">{parseUtcDate(r.started_at).toLocaleString()}</td>
                 <td className="pr-4">{r.status}</td><td className="pr-4">{r.frames_processed}</td><td className="pr-4">{r.unique_objects}</td><td className="pr-4">{r.total_alerts}</td><td className="pr-4">{r.high_risk_events}</td>
-                <td className="flex gap-2 py-1">
+                <td className="flex flex-wrap gap-2 py-1">
                   <button className="rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={() => getSessionAlerts(r.id).then((alerts) => setOpen({ id: r.id, alerts })).catch((e) => setErr(e.message))}>View alerts</button>
                   <button className="rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={() => getSessionDetections(r.id).then((rows) => setDetectionRows({ id: r.id, rows })).catch((e) => setErr(e.message))}>View detections</button>
                   {r.status !== "running" && <a className="flex items-center gap-1 rounded border border-line px-2 py-1 text-xs hover:border-accent" href={reportUrl(r.id)}><Download size={13} />PDF report</a>}
+                  {r.status !== "running" && <a className="flex items-center gap-1 rounded border border-line px-2 py-1 text-xs hover:border-accent" href={csvReportUrl(r.id)}><Download size={13} />CSV</a>}
+                  {r.status !== "running" && (
+                    <button
+                      className="flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-risk-high hover:border-risk-high"
+                      onClick={() => deleteSession(r.id).then(() => setRows((prev) => (prev ? prev.filter((x) => x.id !== r.id) : prev))).catch((e) => setErr(e.message))}
+                    >
+                      <Trash2 size={13} />Delete
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

@@ -18,7 +18,10 @@ export default function Header({ status }: { status: SystemStatus | null }) {
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-panel px-6 py-4">
       <div className="flex items-center gap-3">
         <Car className="text-accent" />
-        <h1 className="text-lg font-semibold">Smart Road Safety &amp; Blind Spot Detection</h1>
+        <div>
+          <h1 className="text-lg font-semibold leading-tight">SightLine — ADAS &amp; Blind-Spot Telemetry</h1>
+          <p className="text-xs text-slate-400">YOLO tracking, optical flow, depth nearness &amp; spatial radar</p>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Pill icon={<Server size={16} />} label={status ? "Backend online" : "Backend offline"} ok={!!status} />

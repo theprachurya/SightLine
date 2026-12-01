@@ -1,6 +1,9 @@
+import csv
+import io
 import json
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -97,6 +100,46 @@ def report_pdf(sid: int, db: Session = Depends(get_db)):
 def report_json(sid: int, db: Session = Depends(get_db)):
     sess, summary, al = _report_parts(db, sid)
     return {"session": sess, "summary": summary, "alerts": al}
+
+
+@router.get("/sessions/{sid}/export.csv")
+def export_csv(sid: int, db: Session = Depends(get_db)):
+    _get(db, sid)
+    rows = db.scalars(
+        select(DetectionEvent)
+        .where(DetectionEvent.session_id == sid)
+        .order_by(DetectionEvent.frame.asc(), DetectionEvent.id.asc())
+    ).all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["frame", "video_time", "track_id", "label", "confidence", "motion", "speed", "proximity", "risk_score", "risk_level", "ttc", "reasons"])
+    for d in rows:
+        writer.writerow([d.frame, d.video_time, d.track_id, d.label, d.confidence, d.motion, d.speed, d.proximity, d.risk_score, d.risk_level, d.ttc or "", d.reasons])
+
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="sightline_session_{sid}_telemetry.csv"'},
+    )
+
+
+@router.delete("/sessions/{sid}")
+def remove_session(sid: int, db: Session = Depends(get_db)):
+    deleted, status, filename = persistence.delete_session(sid)
+    if not deleted:
+        if status == "running":
+            raise HTTPException(409, "Stop the active session before deleting it.")
+        raise HTTPException(404, "Session not found")
+
+    # Remove generated PDF report if present
+    (settings.report_dir / f"session_{sid}.pdf").unlink(missing_ok=True)
+    # Remove uploaded video only if no remaining session references it
+    if filename and not filename.startswith("demo:"):
+        remaining = db.scalar(select(AnalysisSession.id).where(AnalysisSession.filename == filename))
+        if remaining is None:
+            (settings.upload_dir / Path(filename).name).unlink(missing_ok=True)
+    return {"deleted": True, "id": sid}
 
 
 @router.get("/settings")

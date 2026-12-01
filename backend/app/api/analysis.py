@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from app.core.config import settings
 from app.services.analysis import runner
+from app.services.demo import SCENARIO_META, ScenarioId, SyntheticScenarioDetector, render_synthetic_video
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 ws_router = APIRouter()
@@ -18,6 +19,10 @@ MAX_BYTES = 500 * 1024 * 1024
 class StartRequest(BaseModel):
     source: Literal["webcam", "video"]
     filename: str | None = None
+
+
+class DemoRequest(BaseModel):
+    scenario: ScenarioId = "highway_cut_in"
 
 
 @router.post("/videos", status_code=201)
@@ -48,6 +53,20 @@ def start(req: StartRequest):
         if not path.is_file():
             raise HTTPException(404, "Video not found. Upload it first.")
     runner.start(req.source, path)
+    return runner.state()
+
+
+@router.get("/analysis/demos")
+def list_demos():
+    return [{"id": k, **v} for k, v in SCENARIO_META.items()]
+
+
+@router.post("/analysis/demo")
+def start_demo(req: DemoRequest):
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    demo_path = settings.upload_dir / f"__demo_{req.scenario}.mp4"
+    render_synthetic_video(req.scenario, demo_path, n_frames=48, fps=16)
+    runner.start_demo(req.scenario, demo_path, SyntheticScenarioDetector(req.scenario, n_frames=48))
     return runner.state()
 
 

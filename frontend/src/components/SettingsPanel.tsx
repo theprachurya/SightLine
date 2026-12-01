@@ -10,9 +10,16 @@ export default function SettingsPanel({ value, onChange, sound }: { value: Runti
   useEffect(() => { getSettings().then(onChange).catch((e) => setErr(e.message)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!value) return <section className="rounded-lg border border-line bg-panel p-4 text-sm text-slate-400">{err ?? "Loading settings…"}</section>;
   const set = async (patch: Partial<RuntimeSettings>) => {
+    const previous = value;
     const next = { ...value, ...patch };
     onChange(next);
-    try { setErr(null); onChange(await putSettings(next)); } catch (e) { setErr((e as Error).message); }
+    try {
+      setErr(null);
+      onChange(await putSettings(next));
+    } catch (e) {
+      onChange(previous);
+      setErr((e as Error).message);
+    }
   };
   const num = (k: keyof RuntimeSettings, label: string, step = 1) => (
     <label className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-300">{label}</span>

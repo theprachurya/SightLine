@@ -73,9 +73,27 @@ class AnalysisRunner:
         self._stop.clear(); self._paused.clear()
         self._jpeg = None
         self._alerts = []
+        # Restore standard YOLO detector if coming from a synthetic demo scenario
+        if getattr(self._detector, "is_synthetic", False):
+            self._detector = None
         with self._lock:
             self._state = self._blank(status="loading_model", source=source, filename=path.name if path else None)
         self._thread = threading.Thread(target=self._run, args=(source, path), daemon=True)
+        self._thread.start()
+
+    def start_demo(self, scenario: str, path: Path, detector):
+        """Run a deterministic synthetic dashcam scenario through the full CV/risk/SQLite pipeline."""
+        self.stop()
+        self._stop.clear(); self._paused.clear()
+        self._jpeg = None
+        self._alerts = []
+        detector.is_synthetic = True
+        self._detector = detector
+        self._depth_tried = True
+        self._depth = None
+        with self._lock:
+            self._state = self._blank(status="loading_model", source="demo", filename=f"demo:{scenario}")
+        self._thread = threading.Thread(target=self._run, args=("video", path, f"demo:{scenario}"), daemon=True)
         self._thread.start()
 
     def stop(self):
@@ -127,7 +145,7 @@ class AnalysisRunner:
                 "proximity": round(float(prox), 2), "depth_label": proximity_label(prox), "ttc": risk.ttc,
                 "risk_score": risk.score, "risk_level": risk.level, "reasons": risk.reasons, "age": int(t.last_frame - t.first_frame)}
 
-    def _run(self, source: str, path: Path | None):
+    def _run(self, source: str, path: Path | None, source_label: str | None = None):
         cap, sid, final, frames = None, None, "stopped", 0
         pending_detections: list[dict] = []
         try:
@@ -144,7 +162,9 @@ class AnalysisRunner:
             delay = 1.0 / src_fps if source == "video" else 0.0
             self._tracker = tracker = Tracker(fps_eff, settings.lost_track_buffer, settings.track_min_hits)
             self._reset_stats(); self._mgr.reset(); self._t0 = time.time()
-            sid = persistence.create_session(source, path.name if path else None)
+            persisted_source = "demo" if source_label else source
+            persisted_name = source_label or (path.name if path else None)
+            sid = persistence.create_session(persisted_source, persisted_name)
             self._set(status="running", session_id=sid)
             prev_gray, depth_map, idx, fid, t_last = None, None, 0, 0, time.time()
             while not self._stop.is_set():
@@ -254,6 +274,12 @@ class AnalysisRunner:
         confs = [t.avg_confidence for t in tr.tracks.values() if t.hits >= tr.min_hits] if tr else []
         n = max(sum(self._risk_frames.values()), 1)
         types = Counter(a["type"] for a in self._alerts)
+        risk_dist = {k: round(100 * self._risk_frames.get(k, 0) / n, 1) for k in LEVELS}
+        high_alerts = sum(1 for a in self._alerts if a["severity"] == "high")
+        safety_score = round(
+            max(0.0, min(100.0, 100.0 - 0.85 * risk_dist["high"] - 0.35 * risk_dist["medium"] - min(25.0, high_alerts * 3.5))),
+            1,
+        )
         return {
             "filename": self._state.get("filename"), "duration_s": round(time.time() - self._t0, 1),
             "video_seconds": round(self._raw / self._src_fps, 1), "frames_analyzed": self._frames,
@@ -263,8 +289,9 @@ class AnalysisRunner:
             "avg_confidence": round(statistics.mean(confs), 3) if confs else 0.0,
             "total_alerts": len(self._alerts), "alerts_by_type": dict(types),
             "left_alerts": types.get("Left Blind Spot", 0), "right_alerts": types.get("Right Blind Spot", 0),
-            "high_risk_events": sum(1 for a in self._alerts if a["severity"] == "high"),
-            "risk_distribution": {k: round(100 * self._risk_frames.get(k, 0) / n, 1) for k in LEVELS},
+            "high_risk_events": high_alerts,
+            "safety_score": safety_score,
+            "risk_distribution": risk_dist,
             "motion_distribution": dict(self._motion_frames), "timeline": self._timeline[-300:],
         }
 
